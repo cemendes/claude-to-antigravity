@@ -14,7 +14,7 @@ mkdir -p "$C/skills/hello" "$C/commands" "$C/agents" "$C/output-styles" \
 cat > "$d/.claude.json" <<JSON
 {
   "mcpServers": {
-    "github": {"type": "stdio", "command": "npx", "args": ["-y", "gh-mcp"], "env": {"GITHUB_TOKEN": "\${GITHUB_TOKEN}"}},
+    "github": {"type": "stdio", "command": "npx", "args": ["-y", "gh-mcp"], "cwd": "./tools", "env": {"GITHUB_TOKEN": "\${GITHUB_TOKEN}"}},
     "secret-svc": {"command": "/usr/local/bin/svc", "env": {"API_KEY": "ghp_FIXTURESECRET123"}},
     "docs": {"type": "http", "url": "https://docs.example.com/mcp", "headers": {"Authorization": "Bearer ghp_FIXTURESECRET123"}},
     "legacy": {"type": "sse", "url": "https://legacy.example.com/sse"}
