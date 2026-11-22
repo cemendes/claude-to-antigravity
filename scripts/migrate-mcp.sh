@@ -117,13 +117,7 @@ if [ "$mode" = write ] && [ -f "$TMP" ]; then
   mv -f "$TMP" "$TGT" && chmod 600 "$TGT" || exit 1
 fi
 if [ "$SCOPE" = project ]; then
-  rel=".agents/mcp_config.json"
-  if [ -e "$W/.git" ] && /usr/bin/xcrun --find git >/dev/null 2>&1; then
-    /usr/bin/git -C "$W" check-ignore -q "$rel" 2>/dev/null; g=$?
-    if [ $g -eq 1 ]; then printf 'WARN\tnot-gitignored\t%s\n' "$rel"
-    elif [ $g -ne 0 ]; then printf 'WARN\tgitignore-unchecked\t%s\n' "$rel"; fi
-  else
-    printf 'WARN\tgitignore-unchecked\t%s\n' "$rel"
-  fi
+  s=$(git_ignore_state "$W" .agents/mcp_config.json)
+  [ "$s" = ignored ] || printf 'WARN\t%s\t%s\n' "$s" .agents/mcp_config.json
 fi
 exit 0

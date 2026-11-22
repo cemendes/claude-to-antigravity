@@ -49,3 +49,13 @@ plugin_paths() {
     return out.join("\n");
   }' "$1" 2>/dev/null
 }
+# git_ignore_state <ws> <relpath>: prints ignored, not-gitignored or gitignore-unchecked.
+# Without the Command Line Tools /usr/bin/git is a stub that prompts to install them.
+git_ignore_state() {
+  if [ -e "$1/.git" ] && /usr/bin/xcrun --find git >/dev/null 2>&1; then
+    /usr/bin/git -C "$1" check-ignore -q "$2" 2>/dev/null
+    case $? in 0) echo ignored ;; 1) echo not-gitignored ;; *) echo gitignore-unchecked ;; esac
+  else
+    echo gitignore-unchecked
+  fi
+}
