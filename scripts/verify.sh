@@ -49,9 +49,10 @@ if [ -f "$CLI" ]; then add cli "$CLI"; else emit WARN lockdown-missing "$CLI not
 
 if [ ${#J[@]} -gt 0 ]; then
   res=$(json_run 'function run(a) {
-    var out = [], servers = {};
+    var out = [], servers = {}, vars = {};
     var CLAUDE_ONLY = ["UserPromptSubmit", "Notification", "SubagentStop", "PreCompact", "SessionEnd", "PermissionRequest"];
-    var KNOWN = ["PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation"];
+    var KNOWN = ["PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation", "PostInvocation"];
+    var CLAUDE_TOOLS = ["Bash", "Read", "Edit", "Write", "MultiEdit", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "NotebookEdit", "TodoWrite"];
     function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
     function literals(v) {
       var l = [];
@@ -76,15 +77,30 @@ if [ ${#J[@]} -gt 0 ]; then
           if (l.length) out.push("WARN\tliteral-secret\t" + n + " " + l.join(",") + " in " + p + " (move to your secret store)");
           if (role === "global" && /\$\{/.test(JSON.stringify(v))) out.push("WARN\tenv-expansion-unverified\t" + n + " (confirm ${VAR} expands, or use a wrapper)");
           if (role !== "ws") (servers[n] = servers[n] || []).push(role === "global" ? "global" : role);
+          if (role.indexOf("plugin:") === 0 && isObj(v.variables) && Object.keys(v.variables).length && !vars[role]) {
+            vars[role] = 1; out.push("WARN\tplugin-disabled-until-variables-set\t" + role.slice(7));
+          }
         });
       } else if (role === "hooks") {
-        var h = isObj(d.hooks) ? d.hooks : {};
+        // Documented shape: {"<hook-name>": {"enabled"?: bool, "<Event>": [...]}}.
+        // A Claude-style {"hooks": {...}} is read as a hook named "hooks".
+        Object.keys(d).forEach(function (name) {
+        var h = isObj(d[name]) ? d[name] : {};
         Object.keys(h).forEach(function (ev) {
+          if (ev === "enabled") return;
           if (CLAUDE_ONLY.indexOf(ev) >= 0) out.push("FAIL\thook-event\t" + p + ": " + ev + " has no Antigravity equivalent");
           else if (KNOWN.indexOf(ev) < 0) out.push("WARN\thook-event-unknown\t" + p + ": " + ev);
+          (Array.isArray(h[ev]) ? h[ev] : []).forEach(function (e) {
+            if (!isObj(e) || typeof e.matcher !== "string") return;
+            e.matcher.split("|").forEach(function (m) {
+              if (CLAUDE_TOOLS.indexOf(m) >= 0 || m.indexOf("mcp__") === 0)
+                out.push("WARN\thook-matcher\t" + p + ": " + ev + " matcher " + m + " is a Claude tool name (see Hook map)");
+            });
+          });
+        });
         });
       } else if (role.indexOf("manifest:") === 0) {
-        if (isObj(d.variables) && Object.keys(d.variables).length) out.push("WARN\tplugin-disabled-until-variables-set\t" + role.slice(9));
+        // Parsed for JSON validity only; variables are declared per server in mcp_config.json.
       } else if (role === "cli") {
         var deny = (isObj(d.permissions) && Array.isArray(d.permissions.deny)) ? d.permissions.deny : [];
         function covers(t) { return deny.some(function (x) { return typeof x === "string" && x.indexOf(t) >= 0; }); }
