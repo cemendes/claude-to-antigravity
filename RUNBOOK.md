@@ -90,7 +90,8 @@ column -t -s "$(printf '\t')" "$INV"
   |---|---|
   | `IMPORT` | Phase 5 (plugins) |
   | `SCRIPT` | Phase 6 (MCP script) |
-  | `AGENT` | Phases 4 and 7 (agent) |
+  | `SKILL` | Phase 4 (onboarding import, then prompt Step 1) |
+  | `AGENT` | Phase 7 (prompt Steps 2 and 3: staged settings, project content) |
   | `MANUAL` | Phase 6, *Manual list*, by you |
   | `NONE` | Nothing; see [What gets dropped](#what-gets-dropped) |
 
@@ -564,3 +565,5 @@ Checked on **2026-11-21** against the live docs (no page shows a publication dat
 | Non-zero hook exit is ignored (fail open) | Documented | https://antigravity.google/docs/hooks.md |
 | `UserPromptSubmit` → `PreInvocation` | Closest documented event; blocking is **Check in your version** | https://antigravity.google/docs/hooks.md |
 | Sandbox presets, CLI `enableTerminalSandbox`, `sandbox-exec`, blocked paths, no network | Documented | https://antigravity.google/docs/sandbox.md |
+
+**Acceptance, 2026-11-21:** Phase 1 was run read-only against a real Claude Code home on macOS (Darwin 27.2). Every inventory row had a known route, no stderr, no secret-shaped string in any script output, and a before/after checksum of the Claude config files matched. The full Phases 0–9 run in Antigravity is manual (there is no documented headless mode) and is recorded in the release notes.
