@@ -112,4 +112,12 @@ assert_not "$out" "ghp_FIXTURESECRET123"
 rm "$c/antigravity-cli/settings.json"
 run_v "$c"
 assert_row "$out" "WARN lockdown-missing"
+T=literal-secret-in-url-or-args
+c=$(case_dir url-secret)
+( umask 077; printf '{"mcpServers": {"pg": {"command": "pg", "args": ["postgresql://admin:Sup3rFixturePw@db/prod"]}, "api": {"serverUrl": "https://x.example.com/mcp?token=FIXTUREQUERYKEY123"}}}\n' > "$c/config/mcp_config.json" )
+run_v "$c"
+assert_row "$out" "WARN literal-secret pg" "pg args in"
+assert_row "$out" "WARN literal-secret api" "api serverUrl in"
+assert_not "$out" "Sup3rFixturePw"
+assert_not "$out" "FIXTUREQUERYKEY123"
 finish

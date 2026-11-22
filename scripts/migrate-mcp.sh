@@ -67,10 +67,7 @@ res=$(json_run 'function run(a) {
       lines.push("SKIP\t" + n + "\tSSE transport; Antigravity supports Streamable HTTP only"); return;
     }
     if (!v.command && !url) { lines.push("SKIP\t" + n + "\tno command or url"); return; }
-    var literal = [];
-    ["env", "headers"].forEach(function (k) {
-      if (isObj(v[k])) Object.keys(v[k]).forEach(function (key) { if (!isPlaceholder(v[k][key])) literal.push(key); });
-    });
+    var literal = literalFields(v);
     if (scope === "project" && literal.length) {
       lines.push("SKIP\t" + n + "\tliteral secret at project scope: " + literal.join(",") + "; use ${VAR} or move to user scope"); return;
     }

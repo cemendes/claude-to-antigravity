@@ -38,14 +38,7 @@ json_rows() {
   var h = a[0], plugRoute = a[1], wss = a.slice(2), out = [];
   function L(c, s, n, r, note) { out.push([c, s, n, r, note || ""].join("\t")); }
   function safe(p) { try { return readJSON(p); } catch (e) { L("other", "host", p, "MANUAL", "invalid JSON, fix by hand"); } }
-  function secretKeys(s) {
-    var k = [];
-    ["env", "headers"].forEach(function (f) {
-      var o = s[f];
-      if (o && typeof o === "object") Object.keys(o).forEach(function (x) { if (!isPlaceholder(o[x])) k.push(x); });
-    });
-    return k;
-  }
+  function secretKeys(s) { return literalFields(s); }
   function mcp(servers, scope, where) {
     if (!servers || typeof servers !== "object") return;
     Object.keys(servers).forEach(function (n) {

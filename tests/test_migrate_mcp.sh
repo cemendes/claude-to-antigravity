@@ -80,4 +80,41 @@ assert_eq "$rc" 1 "exit code"
 assert_has "$out" "invalid JSON"
 assert_not "$out" "ghp_FIXTURESECRET123"
 [ ! -e "$tmp/g6/mcp_config.json" ] && ok || bad "wrote despite bad source"
+
+T=project-secret-in-args-or-url
+w3="$tmp/w3"; mkdir -p "$w3"
+cat > "$w3/.mcp.json" <<'JSON'
+{"mcpServers": {
+  "pg": {"command": "pg-mcp", "args": ["--dsn", "postgresql://admin:Sup3rFixturePw@db/prod"]},
+  "api": {"type": "http", "url": "https://x.example.com/mcp?api_key=FIXTUREQUERYKEY123"},
+  "awsarg": {"command": "aws-mcp", "args": ["--key", "AKIAFIXTUREKEY000000"]},
+  "clean": {"command": "ok-mcp", "args": ["--port", "5432", "https://ok.example.com/a@b"]}
+}}
+JSON
+out=$(/bin/bash "$M" --scope project --home "$tmp/h" --workspace "$w3" 2>&1); rc=$?
+assert_eq "$rc" 0 "exit code"
+assert_row "$out" "SKIP pg" "literal secret at project scope: args"
+assert_row "$out" "SKIP api" "literal secret at project scope: url"
+assert_row "$out" "SKIP awsarg" "literal secret at project scope: args"
+assert_row "$out" "WROTE clean"
+for v in Sup3rFixturePw FIXTUREQUERYKEY123 AKIAFIXTUREKEY000000; do
+  assert_not "$out" "$v"
+  grep -q "$v" "$w3/.agents/mcp_config.json" 2>/dev/null && bad "$v written to project file" || ok
+done
+
+T=user-secret-in-args-flagged
+mkdir -p "$tmp/u3"; cp "$w3/.mcp.json" "$tmp/u3/.claude.json"
+out=$(/bin/bash "$M" --scope user --home "$tmp/u3" --gemini "$tmp/g7" 2>&1); rc=$?
+assert_eq "$rc" 0 "exit code"
+assert_row "$out" "WROTE pg" "literal secret: args"
+assert_row "$out" "WROTE api" "literal secret: url"
+assert_not "$out" "Sup3rFixturePw"
+
+T=unreadable-target-not-overwritten
+mkdir -p "$tmp/g8"; printf '{"mcpServers": {"keepme": {"command": "k"}}}\n\377\n' > "$tmp/g8/mcp_config.json"
+before=$(shasum "$tmp/g8/mcp_config.json")
+out=$(/bin/bash "$M" --scope user --home "$tmp/h" --gemini "$tmp/g8" 2>&1); rc=$?
+assert_eq "$rc" 1 "exit code"
+assert_has "$out" "ERROR"
+assert_eq "$(shasum "$tmp/g8/mcp_config.json")" "$before" "target unchanged"
 finish

@@ -58,4 +58,10 @@ rm "$tmp/bin/agy"; printf '#!/bin/bash\nexit 0\n' > "$tmp/bin/agy"; chmod +x "$t
 out=$(PATH="$tmp/bin:/usr/bin:/bin" /bin/bash "$S/inventory.sh" --home "$tmp/h")
 assert_eq "$(printf '%s\n' "$out" | tail -n 1)" "$(tsv 'tool host agy - ok')" "working stub"
 assert_row "$out" "plugin user myplug IMPORT"
+T=inventory-secret-in-args
+/bin/bash "$ROOT/tests/fixture/build.sh" "$tmp/a" >/dev/null
+printf '{"mcpServers": {"pg": {"command": "pg-mcp", "args": ["postgresql://admin:Sup3rFixturePw@db/prod"]}}}\n' > "$tmp/a/work/My Project/.mcp.json"
+out=$(/bin/bash "$S/inventory.sh" --home "$tmp/a")
+assert_row "$out" "mcp project pg MANUAL" "literal secret: args"
+assert_not "$out" "Sup3rFixturePw"
 finish

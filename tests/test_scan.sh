@@ -45,4 +45,25 @@ printf 'AKIAFIXTUREKEY000000\n' >> "$tmp/w/.claude/plugins/myplug/commands/x.md"
 out=$(/bin/bash "$S/scan-secrets.sh" --home "$tmp/w")
 assert_has "$out" "HIT${TAB}$tmp/w/work/My Project/CLAUDE.local.md:3${TAB}aws-access-key"
 assert_row "$out" "HIT $tmp/w/.claude/plugins/myplug/commands/x.md:2 aws-access-key"
+T=scan-follows-symlinks
+/bin/bash "$ROOT/tests/fixture/build.sh" "$tmp/s" >/dev/null
+mkdir -p "$tmp/dot/skills/dotskill"
+printf 'AKIAFIXTUREKEY000000\n' > "$tmp/dot/skills/dotskill/SKILL.md"
+printf 'AKIAFIXTUREKEY000000\n' > "$tmp/dot/CLAUDE.md"
+rm -rf "$tmp/s/.claude/skills" "$tmp/s/.claude/CLAUDE.md"
+ln -s "$tmp/dot/skills" "$tmp/s/.claude/skills"; ln -s "$tmp/dot/CLAUDE.md" "$tmp/s/.claude/CLAUDE.md"
+out=$(/bin/bash "$S/scan-secrets.sh" --home "$tmp/s" 2>/dev/null); rc=$?
+assert_eq "$rc" 1 "exit code"
+assert_row "$out" "HIT $tmp/s/.claude/skills/dotskill/SKILL.md:1 aws-access-key"
+assert_row "$out" "HIT $tmp/s/.claude/CLAUDE.md:1 aws-access-key"
+
+T=scan-imports-and-hook-scripts
+/bin/bash "$ROOT/tests/fixture/build.sh" "$tmp/i" >/dev/null
+printf 'AKIAFIXTUREKEY000000\n' >> "$tmp/i/.claude/notes.md"
+mkdir -p "$tmp/i/.claude/hooks"; printf '#!/bin/sh\nTOKEN=AKIAFIXTUREKEY000000\n' > "$tmp/i/.claude/hooks/guard.sh"
+out=$(/bin/bash "$S/scan-secrets.sh" --home "$tmp/i" 2>/dev/null); rc=$?
+assert_eq "$rc" 1 "exit code"
+assert_row "$out" "HIT $tmp/i/.claude/notes.md:2 aws-access-key"
+assert_row "$out" "HIT $tmp/i/.claude/hooks/guard.sh:2 aws-access-key"
+assert_not "$out" "AKIAFIXTUREKEY000000"
 finish

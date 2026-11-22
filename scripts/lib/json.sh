@@ -9,8 +9,33 @@ function isPlaceholder(v) {
 function fileExists(p) { return $.NSFileManager.defaultManager.fileExistsAtPath(p); }
 function readJSON(p) {
   var t = ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(p, $.NSUTF8StringEncoding, null));
-  if (t === undefined || t === null) return undefined;
+  if (t === undefined || t === null) {
+    if (fileExists(p)) throw new Error("invalid JSON: " + p);
+    return undefined;
+  }
   try { return JSON.parse(t); } catch (e) { throw new Error("invalid JSON: " + p); }
+}
+// Mirrors SECRET_PATTERNS in patterns.sh, plus credentials in a URL.
+var SECRET_RES = [/gh[pousr]_[A-Za-z0-9]{20,}/, /AKIA[0-9A-Z]{16}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+  /xox[abposr]-/, /AIza[0-9A-Za-z_-]{35}/, /[Bb]earer [A-Za-z0-9._-]{20,}/,
+  /(api[_-]?key|secret|token|password)["\x27 ]*[:=]["\x27 ]*[^"\x27 $\{]{12,}/i,
+  /:\/\/[^\/@\s:]+:[^\/@\s]+@/, /[?&](api[_-]?key|key|token|secret|password|access_token|auth)=[^$&\s]/i];
+function looksSecret(x) {
+  return typeof x === "string" && !isPlaceholder(x) && SECRET_RES.some(function (r) { return r.test(x); });
+}
+// literalFields(server): env/headers keys holding a non-placeholder value, then
+// "args", "url", "serverUrl" or "command" when that field holds a secret-shaped string.
+function literalFields(v) {
+  var out = [];
+  ["env", "headers"].forEach(function (f) {
+    var o = v[f];
+    if (o && typeof o === "object") Object.keys(o).forEach(function (k) {
+      if (typeof o[k] === "string" && o[k] !== "" && !isPlaceholder(o[k])) out.push(k);
+    });
+  });
+  if (Array.isArray(v.args) && v.args.some(looksSecret)) out.push("args");
+  ["url", "serverUrl", "command"].forEach(function (f) { if (looksSecret(v[f])) out.push(f); });
+  return out;
 }
 '
 # json_run <program defining run(argv)> [args...]

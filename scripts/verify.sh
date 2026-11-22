@@ -54,16 +54,7 @@ if [ ${#J[@]} -gt 0 ]; then
     var KNOWN = ["PreToolUse", "PostToolUse", "SessionStart", "Stop", "PreInvocation", "PostInvocation"];
     var CLAUDE_TOOLS = ["Bash", "Read", "Edit", "Write", "MultiEdit", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "NotebookEdit", "TodoWrite"];
     function isObj(x) { return x !== null && typeof x === "object" && !Array.isArray(x); }
-    function literals(v) {
-      var l = [];
-      ["env", "headers"].forEach(function (k) {
-        if (isObj(v[k])) Object.keys(v[k]).forEach(function (key) {
-          var x = v[k][key];
-          if (typeof x === "string" && x !== "" && !isPlaceholder(x)) l.push(key);
-        });
-      });
-      return l;
-    }
+    function literals(v) { return literalFields(v); }
     for (var i = 0; i < a.length; i += 2) {
       var role = a[i], p = a[i + 1], d;
       try { d = readJSON(p); } catch (e) { out.push("FAIL\tjson\t" + p); continue; }

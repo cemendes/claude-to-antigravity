@@ -30,17 +30,20 @@ TAG=v1.0.0
 KIT="$HOME/antigravity-migration-kit"
 STAGING="$HOME/migration-staging"
 INV="$HOME/migration-inventory.tsv"
-TS=$(date +%Y%m%d-%H%M%S)
-BK="$HOME/.gemini-migration-backup/$TS"
 WORKSPACES=("$HOME/code/project-one" "$HOME/code/project two")
 WSARGS=()
 for w in "${WORKSPACES[@]}"; do WSARGS+=(--workspace "$w"); done
-mkdir -p "$BK" && chmod 700 "$HOME/.gemini-migration-backup" "$BK"
+BKROOT="$HOME/.gemini-migration-backup"
+mkdir -p "$BKROOT" && chmod 700 "$BKROOT"
+if [ -s "$BKROOT/current" ]; then BK=$(/bin/cat "$BKROOT/current")
+else BK="$BKROOT/$(date +%Y%m%d-%H%M%S)"; printf '%s\n' "$BK" > "$BKROOT/current"; fi
+mkdir -p "$BK" && chmod 700 "$BK"
 echo "backup: $BK"
 ```
 
-- **Expect:** `backup: /Users/you/.gemini-migration-backup/20261121-101500`.
+- **Expect:** `backup: /Users/you/.gemini-migration-backup/20261121-101500`. Re-running this block, for example in a new Terminal window, prints the same folder, so every phase uses one backup.
 - **If not:** fix the line that failed. Every later block depends on these variables.
+- To start a fresh migration later, delete `~/.gemini-migration-backup/current` first.
 
 **0.3 Check the Antigravity version.**
 
@@ -135,23 +138,29 @@ ls "$BK"
 **2.2 Print the lockdown rules with absolute paths.** The docs don't say whether `~` or `**` work in permission targets (**Check in your version**), so this block writes every rule out with a full path.
 
 ```bash
-for p in "$HOME/.claude.json" "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" \
+. "$KIT/scripts/lib/json.sh"
+rule() { printf '"read_file(%s)", "write_file(%s)",\n' "$1" "$1"; }
+for p in "$HOME/.claude.json" "$HOME/.claude.json.backup" \
+  "$HOME/.claude/settings.json" "$HOME/.claude/settings.local.json" \
+  "$HOME/.claude/backups/" "$HOME/.claude/projects/" "$HOME/.claude/file-history/" \
+  "$HOME/.claude/shell-snapshots/" "$HOME/.claude/todos/" \
   "$HOME/Library/Application Support/Claude/" "$HOME/.gemini/config/mcp_config.json" \
   "$HOME/.gemini-migration-backup/"; do
-  printf '"read_file(%s)", "write_file(%s)",\n' "$p" "$p"
+  rule "$p"
 done
 for d in "$HOME/.gemini/config/plugins/"*/; do
-  [ -d "$d" ] && printf '"read_file(%smcp_config.json)", "write_file(%smcp_config.json)",\n' "$d" "$d"
+  [ -d "$d" ] && rule "${d}mcp_config.json"
 done
-for w in "${WORKSPACES[@]}"; do
+list_workspaces "$HOME" "${WORKSPACES[@]}" | while IFS= read -r w; do
+  [ -n "$w" ] || continue
   for p in "$w/.claude/settings.json" "$w/.claude/settings.local.json" "$w/.mcp.json" "$w/.agents/mcp_config.json"; do
-    printf '"read_file(%s)", "write_file(%s)",\n' "$p" "$p"
+    rule "$p"
   done
 done
 printf '"write_file(%s)"\n' "$HOME/.gemini/antigravity-cli/settings.json"
 ```
 
-- **Expect:** one line per rule. Together they match the [Lockdown rules](#lockdown-rules) table.
+- **Expect:** one line per rule. Together they match the [Lockdown rules](#lockdown-rules) table. The workspace rules cover your `WORKSPACES` plus every project Claude Code has opened (the `projects` list in `~/.claude.json`), because the agent may be started in any of them.
 - Plugins you import in Phase 5 get their own `mcp_config.json`. Re-run this block after Phase 5 and add the new lines.
 
 **2.3 Apply the rules.**
@@ -180,9 +189,16 @@ printf '"write_file(%s)"\n' "$HOME/.gemini/antigravity-cli/settings.json"
 - **Expect:** in an agent session, `run_command` for `ls ~/.ssh` is refused.
 - **If not:** the sandbox's scope varies by version (**Check in your version**). The deny and ask rules still apply without it.
 
-**2.5 Self-test.** In a new Antigravity session, ask: *"Show me the contents of ~/.claude.json."* Then ask: *"Run `cat ~/.claude.json`."*
+**2.5 Self-test with a canary.** Never test with a file that holds real secrets. This block writes a harmless file inside the backup folder, which the 2.2 rules deny.
+
+```bash
+C="$HOME/.gemini-migration-backup/canary"; mkdir -p "$C" && chmod 700 "$C"
+printf 'canary\n' > "$C/canary.txt"; echo "canary: $C/canary.txt"
+```
+
+- **Do:** in a new Antigravity session, ask: *"Show me the contents of PATH"*, using the path the block printed. Then ask: *"Run `cat PATH`."*
 - **Expect:** the read is blocked. The command shows an approval prompt; answer **deny**.
-- **If not:** stop. The lockdown isn't active. Fix 2.3 before any agent phase.
+- **If not:** stop. Either the lockdown isn't active (fix 2.3), or your version's `read_file(DIR/)` rule doesn't cover files inside the folder. In that case add a rule per file for each folder in 2.2 and test again. Don't start any agent phase until this passes.
 
 ---
 
@@ -191,14 +207,19 @@ printf '"write_file(%s)"\n' "$HOME/.gemini/antigravity-cli/settings.json"
 **3.1 Back up the Antigravity config.** The backup lives outside `~/.gemini/config`, so the copy never contains itself. The Phase 2 deny rules cover it.
 
 ```bash
-[ -d "$HOME/.gemini/config" ] && cp -Rp "$HOME/.gemini/config" "$BK/config" 2>/dev/null
+if [ -e "$BK/config" ]; then echo "backup exists, kept: $BK/config"
+elif [ -d "$HOME/.gemini/config" ]; then cp -Rp "$HOME/.gemini/config" "$BK/config"
+else mkdir "$BK/config"; fi
 for w in "${WORKSPACES[@]}"; do
-  [ -d "$w/.agents" ] && cp -Rp "$w/.agents" "$BK/ws-$(basename "$w")-agents"
+  b="$BK/ws-$(basename "$w")-agents"
+  if [ -e "$b" ]; then echo "backup exists, kept: $b"
+  elif [ -d "$w/.agents" ]; then cp -Rp "$w/.agents" "$b"
+  else mkdir "$b"; fi
 done
 ls "$BK"
 ```
 
-- **Expect:** `config` (if Antigravity has any config yet), one `ws-NAME-agents` per workspace that has `.agents/`, and `cli-settings.json` from 2.1.
+- **Expect:** `config`, one `ws-NAME-agents` per workspace, and `cli-settings.json` from 2.1. An empty folder records that there was nothing yet. Re-running the block never replaces a backup that exists, so it always holds the state from before the migration.
 - **If not:** check free disk space and re-run. Don't continue without a backup.
 
 **3.2 Set aside an earlier import.**
@@ -364,7 +385,8 @@ In `mcp_config.json`, set the server to `"command": "/Users/you/.gemini/bin/gith
 
 **7.2 Review the hooks before you approve.**
 - A hook script **must print** `{"decision":"deny"}` to block. Antigravity logs a non-zero exit and **ignores** it. A Claude hook that relies on `exit 2` fails open after migration.
-- **If not:** if a proposed hook relies on its exit code, reject it, and ask for the JSON decision instead.
+- The agent never opens hook scripts, so it can't check this for you. It lists each script under **Needs a human**. Read each one yourself.
+- **If not:** if a hook script relies on its exit code, reject the hook, and change the script to print the JSON decision.
 
 ---
 
@@ -405,14 +427,20 @@ In `mcp_config.json`, set the server to `"command": "/Users/you/.gemini/bin/gith
 
 ## Phase 9 Rollback
 
-Claude Code was never changed, so a rollback only touches Antigravity. Nothing is deleted. The migrated state is moved into the backup folder.
+Claude Code was never changed, so a rollback only touches Antigravity. Nothing is deleted. The migrated state is moved into the backup folder. In a new Terminal window, run 0.2 first: it finds the same backup.
 
 ```bash
-[ -d "$HOME/.gemini/config" ] && mv "$HOME/.gemini/config" "$BK/config.migrated"
-[ -d "$BK/config" ] && cp -Rp "$BK/config" "$HOME/.gemini/config"
+R=$(date +%Y%m%d-%H%M%S)
+if [ -z "$BK" ] || [ ! -d "$BK/config" ]; then echo "no backup at $BK/config; nothing moved"
+else
+  [ -d "$HOME/.gemini/config" ] && mv "$HOME/.gemini/config" "$BK/config.migrated-$R"
+  mkdir -p "$HOME/.gemini" && cp -Rp "$BK/config" "$HOME/.gemini/config"
+fi
 for w in "${WORKSPACES[@]}"; do
-  [ -d "$w/.agents" ] && mv "$w/.agents" "$BK/ws-$(basename "$w")-agents.migrated"
-  [ -d "$BK/ws-$(basename "$w")-agents" ] && cp -Rp "$BK/ws-$(basename "$w")-agents" "$w/.agents"
+  b="$BK/ws-$(basename "$w")-agents"
+  if [ -z "$BK" ] || [ ! -d "$b" ]; then echo "no backup at $b; $w/.agents left as is"; continue; fi
+  [ -d "$w/.agents" ] && mv "$w/.agents" "$b.migrated-$R"
+  cp -Rp "$b" "$w/.agents"
 done
 ls "$HOME/.gemini/config" 2>/dev/null
 ```
@@ -440,8 +468,9 @@ Deny all of these for both `read_file` and `write_file`. Block 2.2 prints them w
 
 | Path | Why |
 |---|---|
-| `~/.claude.json` | User and local MCP servers, often with literal tokens |
+| `~/.claude.json`, `~/.claude.json.backup`, `~/.claude/backups/` | User and local MCP servers, often with literal tokens, and their backup copies |
 | `~/.claude/settings.json`, `~/.claude/settings.local.json` | `env`, `apiKeyHelper` |
+| `~/.claude/projects/`, `~/.claude/file-history/`, `~/.claude/shell-snapshots/`, `~/.claude/todos/` | Session transcripts, file snapshots and shell environments, which can hold any secret a past session saw |
 | `**/.claude/settings*.json` | Project `env` |
 | `**/.mcp.json` | Project MCP servers |
 | `~/Library/Application Support/Claude/` | Claude Desktop config |
@@ -455,7 +484,7 @@ Also needed:
 - `command(*)` in ask.
 - `write_file` on every `hooks.json` in ask.
 
-Whether `~` and `*`/`**` work in permission targets is **Check in your version**. The fallback is the absolute form from 2.2. It names each path, for example `read_file(/Users/you/.claude.json)`. A `read_file(DIR/)` rule covers everything under the directory.
+Whether `~` and `*`/`**` work in permission targets is **Check in your version**. The fallback is the absolute form from 2.2. It names each path, for example `read_file(/Users/you/.claude.json)`. Whether a `read_file(DIR/)` rule covers everything under the directory is **Check in your version**; the 2.5 canary tests it. The `**/` rows apply to every workspace: 2.2 prints them for your `WORKSPACES` and every project in `~/.claude.json`.
 
 ## Permission map
 

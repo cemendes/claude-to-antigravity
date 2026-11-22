@@ -29,8 +29,8 @@ In `MODE=apply`, stop after Step 1 and say: *"Now run RUNBOOK Phases 5 and 6 in 
 
 **Step 2 — settings (Phase 7).** Read only `STAGING/index.tsv` and `STAGING/settings-*.json`. Translate them with the *Permission map* and the *Hook map*.
 - Permissions: print the proposed `allow`, `ask` and `deny` lists for me to paste myself. Never write them to a file. Keep every lockdown rule.
-- Hooks: propose `~/.gemini/config/hooks.json` (user scope) or `WS/.agents/hooks.json` (project scope), using the documented shape `{"NAME": {"enabled": true, "EVENT": [...]}}`. Any hook script must print `{"decision":"deny"}` to block; flag scripts that rely on exit codes. Write on approval.
+- Hooks: propose `~/.gemini/config/hooks.json` (user scope) or `WS/.agents/hooks.json` (project scope), using the documented shape `{"NAME": {"enabled": true, "EVENT": [...]}}`. Never open, read or run a hook script (the file a hook's `command` points to). List each one under **Needs a human**: check that it blocks by printing `{"decision":"deny"}`, not by its exit code. Write `hooks.json` on approval.
 
-**Step 3 — per workspace in `WORKSPACES`.** Copy `.claude/skills/*` → `.agents/skills/*`; copy `CLAUDE.md` → `AGENTS.md` (if `AGENTS.md` exists, propose a merge); copy `CLAUDE.local.md` → `.agents/rules/local.md` and add that path to `.gitignore`. Leave the originals in place.
+**Step 3 — per workspace in `WORKSPACES`.** Copy `.claude/skills/*` → `.agents/skills/*`; convert each `.claude/commands/` file into a skill in `.agents/skills/` as in Step 1; list each `.claude/agents/` file under **Needs a human** as in Step 1; copy `CLAUDE.md` → `AGENTS.md` (if `AGENTS.md` exists, propose a merge); copy `CLAUDE.local.md` → `.agents/rules/local.md` and add that path to `.gitignore`. Leave the originals in place.
 
 **Output.** End with one table, `item | scope | action | needs a human?`, listing every file you wrote or would write, then the **Needs a human** list, then: *"Next: RUNBOOK Phase 8 (verify) in Terminal."*
