@@ -26,7 +26,7 @@ Run every Terminal block in **one Terminal window**, in order. Phase 0 sets the 
 
 ```bash
 REPO=https://github.com/YOUR-ORG/claude-to-antigravity.git
-TAG=v1.0.0
+TAG=v0.1.0
 KIT="$HOME/claude-to-antigravity-kit"
 STAGING="$HOME/migration-staging"
 INV="$HOME/migration-inventory.tsv"
