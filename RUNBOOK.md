@@ -25,9 +25,9 @@ Run every Terminal block in **one Terminal window**, in order. Phase 0 sets the 
 **0.2 Set the variables.** Edit `WORKSPACES` to list the projects whose `.claude/`, `CLAUDE.md` or `.mcp.json` you want to migrate. An empty list `()` migrates user scope only.
 
 ```bash
-REPO=https://github.com/YOUR-ORG/antigravity-migration.git
+REPO=https://github.com/YOUR-ORG/claude-to-antigravity.git
 TAG=v1.0.0
-KIT="$HOME/antigravity-migration-kit"
+KIT="$HOME/claude-to-antigravity-kit"
 STAGING="$HOME/migration-staging"
 INV="$HOME/migration-inventory.tsv"
 WORKSPACES=("$HOME/code/project-one" "$HOME/code/project two")
